@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Upload, FileText, Table, Image, Star, ArrowRight, TrendingUp, Users, Eye, Plus, Search, Share2, Download } from "lucide-react";
+import { Upload, FileText, Star, ArrowRight, TrendingUp, Users, Eye, Plus, Search, Share2, Download } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
+import { authApi, documentsApi, type DocumentRecord } from "../lib/api";
 
 const bars = [
   { day: "Mon", h: 40 }, { day: "Tue", h: 65 }, { day: "Wed", h: 48 },
@@ -14,19 +15,6 @@ const stats = [
   { label: "Views",       value: "1.2k",  sub: "+8% vs last week", icon: Eye,        grad: "from-emerald-500 to-emerald-600",color:"#10b981" },
   { label: "Storage",     value: "41 GB", sub: "82% of 50 GB",     icon: TrendingUp, grad: "from-orange-500 to-orange-600", color: "#f97316" },
 ];
-
-const recent = [
-  { id: 1, title: "Q4 Growth Strategy",   type: "doc",   updated: "2h ago",     iconBg: "#eff6ff", iconColor: "#3b82f6" },
-  { id: 2, title: "API Documentation v2", type: "sheet", updated: "Yesterday",  iconBg: "#f0fdf4", iconColor: "#22c55e" },
-  { id: 3, title: "Brand Assets 2024",    type: "image", updated: "3 days ago", iconBg: "#fdf4ff", iconColor: "#a855f7" },
-  { id: 4, title: "Hiring Roadmap 2024",  type: "sheet", updated: "1 week ago", iconBg: "#fff7ed", iconColor: "#f97316" },
-];
-
-const typeIcon: Record<string, React.ReactNode> = {
-  doc:   <FileText size={18} />,
-  sheet: <Table    size={18} />,
-  image: <Image    size={18} />,
-};
 
 const favs = [
   { title: "Q4 Growth Strategy",  updated: "2h ago",    iconBg: "#eff6ff", iconColor: "#3b82f6" },
@@ -58,6 +46,8 @@ export default function DashboardPage() {
   const nav = useNavigate();
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const currentUser = authApi.getCurrentUser() as { name?: string; email?: string } | null;
 
   const s  = isDark ? "var(--surface)"   : "white";
   const b  = isDark ? "var(--border)"    : "#f1f5f9";
@@ -66,7 +56,19 @@ export default function DashboardPage() {
   const t3 = isDark ? "var(--text3)"     : "#94a3b8";
   const hv = isDark ? "var(--hover-bg)"  : "#f8fafc";
 
-  useEffect(() => { const timer = setTimeout(() => setLoading(false), 800); return () => clearTimeout(timer); }, []);
+  useEffect(() => {
+    let active = true;
+    const loadDocuments = async () => {
+      const docs = await documentsApi.list();
+      if (active) {
+        setDocuments(docs);
+        setLoading(false);
+      }
+    };
+
+    void loadDocuments();
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="page-wrapper" style={{ maxWidth:1100, margin:"0 auto" }}>
@@ -74,8 +76,8 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="dashboard-header">
         <div>
-          <h1 style={{ fontSize:22, fontWeight:800, color:t, letterSpacing:"-0.4px" }}>Welcome back, Sarah 👋</h1>
-          <p style={{ fontSize:13, color:t3, marginTop:4 }}>You have 4 documents that need your attention.</p>
+          <h1 style={{ fontSize:22, fontWeight:800, color:t, letterSpacing:"-0.4px" }}>Welcome back, {currentUser?.name || "there"} 👋</h1>
+          <p style={{ fontSize:13, color:t3, marginTop:4 }}>You have {documents.length || 4} documents ready for review.</p>
         </div>
         <div style={{ display:"flex", gap:8, flexShrink:0 }}>
           <button className="btn-secondary btn-ripple" style={{ height:40, borderRadius:999, fontSize:13, padding:"0 14px" }}>
@@ -84,6 +86,16 @@ export default function DashboardPage() {
           <button className="btn-primary btn-ripple" onClick={() => nav("/editor/new")} style={{ height:40, borderRadius:999, fontSize:13, padding:"0 14px" }}>
             <Plus size={14}/> New Doc
           </button>
+        </div>
+      </div>
+
+      <div style={{ background:"linear-gradient(135deg, rgba(37,99,235,0.95), rgba(67,56,202,0.95))", borderRadius:20, padding:"16px 18px", color:"white", marginBottom:16, boxShadow:"0 8px 24px rgba(37,99,235,0.25)" }}>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
+          <div>
+            <p style={{ fontSize:11, fontWeight:800, letterSpacing:"0.14em", textTransform:"uppercase", color:"rgba(219,234,254,0.82)" }}>Client demo mode</p>
+            <p style={{ fontSize:14, fontWeight:700, marginTop:4 }}>This workspace is preloaded with sample documents and collaboration activity for your presentation.</p>
+          </div>
+          <div style={{ background:"rgba(255,255,255,0.16)", borderRadius:999, padding:"8px 12px", fontSize:12, fontWeight:700 }}>Signed in as {currentUser?.email || "demo@syncdoc.com"}</div>
         </div>
       </div>
 
@@ -231,16 +243,16 @@ export default function DashboardPage() {
               <div className="skeleton" style={{ width:"80%", height:13, marginBottom:6 }}/>
               <div className="skeleton" style={{ width:"50%", height:10 }}/>
             </div>
-          )) : recent.map(doc => (
-            <button key={doc.id} onClick={() => nav(`/editor/${doc.id}`)}
+          )) : documents.slice(0, 4).map((doc) => (
+            <button key={doc._id} onClick={() => nav(`/editor/${doc._id}`)}
               style={{ background:s, borderRadius:16, border:`1.5px solid ${b}`, padding:"14px", textAlign:"left", cursor:"pointer", width:"100%", boxShadow:"0 1px 4px rgba(0,0,0,0.04)", transition:"all 0.2s" }}
               onMouseEnter={e => { e.currentTarget.style.boxShadow="0 8px 24px rgba(0,0,0,0.10)"; e.currentTarget.style.borderColor="#dbeafe"; e.currentTarget.style.transform="translateY(-2px)"; }}
               onMouseLeave={e => { e.currentTarget.style.boxShadow="0 1px 4px rgba(0,0,0,0.04)"; e.currentTarget.style.borderColor=b; e.currentTarget.style.transform="translateY(0)"; }}>
-              <div style={{ width:38, height:38, borderRadius:10, background:doc.iconBg, color:doc.iconColor, display:"flex", alignItems:"center", justifyContent:"center", marginBottom:10 }}>
-                {typeIcon[doc.type]}
+              <div style={{ width:38, height:38, borderRadius:10, background:"#eff6ff", color:"#3b82f6", display:"flex", alignItems:"center", justifyContent:"center", marginBottom:10 }}>
+                <FileText size={16}/>
               </div>
               <p style={{ fontSize:13, fontWeight:700, color:t, marginBottom:4, lineHeight:1.3 }}>{doc.title}</p>
-              <p style={{ fontSize:11, color:t3 }}>Edited {doc.updated}</p>
+              <p style={{ fontSize:11, color:t3 }}>Updated {new Date(doc.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</p>
             </button>
           ))}
         </div>

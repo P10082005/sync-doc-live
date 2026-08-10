@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { authApi } from "../lib/api";
 import {
   Mail, Lock, Eye, EyeOff, User,
   ArrowRight, CheckCircle, Zap, Shield, Users,
@@ -160,6 +161,8 @@ function InputField({
   type = "text",
   placeholder,
   required,
+  value,
+  onChange,
   endAdornment,
 }: {
   label: string;
@@ -168,6 +171,8 @@ function InputField({
   type?: string;
   placeholder: string;
   required?: boolean;
+  value?: string;
+  onChange?: (value: string) => void;
   endAdornment?: React.ReactNode;
 }) {
   return (
@@ -196,6 +201,8 @@ function InputField({
           type={type}
           placeholder={placeholder}
           required={required}
+          value={value}
+          onChange={(event) => onChange?.(event.target.value)}
           className="field-input"
           style={{ paddingRight: endAdornment ? 48 : 18 }}
         />
@@ -226,11 +233,26 @@ export default function LoginPage() {
   const [showPw, setShowPw]   = useState(false);
   const [showCf, setShowCf]   = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [formValues, setFormValues] = useState({ name: "", email: "demo@syncdoc.com", password: "demo123" });
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => navigate("/dashboard"), 900);
+    setError("");
+
+    try {
+      if (tab === "register") {
+        await authApi.register(formValues.name, formValues.email, formValues.password);
+      } else {
+        await authApi.login(formValues.email, formValues.password);
+      }
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const EyeBtn = ({ show, toggle }: { show: boolean; toggle: () => void }) => (
@@ -364,7 +386,14 @@ export default function LoginPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
 
               {tab === "register" && (
-                <InputField label="Full Name" icon={User} placeholder="Alex Rivera" />
+                <InputField
+                  label="Full Name"
+                  icon={User}
+                  placeholder="Alex Rivera"
+                  required
+                  value={formValues.name}
+                  onChange={(value) => setFormValues((current) => ({ ...current, name: value }))}
+                />
               )}
 
               <InputField
@@ -373,6 +402,8 @@ export default function LoginPage() {
                 type="email"
                 placeholder="you@company.com"
                 required
+                value={formValues.email}
+                onChange={(value) => setFormValues((current) => ({ ...current, email: value }))}
               />
 
               <InputField
@@ -381,6 +412,8 @@ export default function LoginPage() {
                 type={showPw ? "text" : "password"}
                 placeholder="Enter your password"
                 required
+                value={formValues.password}
+                onChange={(value) => setFormValues((current) => ({ ...current, password: value }))}
                 labelRight={
                   tab === "signin" ? (
                     <button type="button"
@@ -402,6 +435,8 @@ export default function LoginPage() {
                 />
               )}
             </div>
+
+            {error && <p role="alert" style={{ marginTop: 16, color: "#b91c1c", fontSize: 13 }}>{error}</p>}
 
             {/* Submit */}
             <button

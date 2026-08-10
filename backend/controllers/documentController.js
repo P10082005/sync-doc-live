@@ -57,7 +57,10 @@ exports.updateDocument = async (req, res, next) => {
 // Delete document
 exports.deleteDocument = async (req, res, next) => {
   try {
-    await Document.findByIdAndDelete(req.params.id);
+    const deleted = await Document.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Document not found' });
+    }
     res.status(204).end();
   } catch (err) {
     next(err);

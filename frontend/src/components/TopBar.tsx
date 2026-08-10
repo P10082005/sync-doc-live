@@ -1,7 +1,8 @@
-import { Search, Bell, Settings, Menu, Moon, Sun } from "lucide-react";
+import { Search, Bell, Settings, Menu, Moon, Sun, LogOut } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTheme } from "../context/ThemeContext";
 import { useNotif } from "../context/NotifContext";
+import { authApi } from "../lib/api";
 
 interface TopBarProps { onMenuClick?: () => void }
 
@@ -24,6 +25,8 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   const location  = useLocation();
   const { isDark, toggle } = useTheme();
   const { unread, markAllRead } = useNotif();
+  const currentUser = authApi.getCurrentUser() as { name?: string; email?: string } | null;
+  const initials = currentUser?.name ? currentUser.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase() : "U";
 
   const crumbs = breadcrumbMap[location.pathname] ||
     (location.pathname.startsWith("/editor") ? ["Dashboard", "Documents", "Editor"] : ["Dashboard"]);
@@ -115,9 +118,23 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
 
           {iconBtn("Settings", () => navigate("/settings"), <Settings size={18} strokeWidth={1.8}/>)}
 
-          <button aria-label="User profile"
+          <button aria-label="Sign out"
+            onClick={() => {
+              authApi.logout();
+              navigate("/login");
+            }}
             style={{ width:36, height:36, borderRadius:"50%", background:"linear-gradient(135deg, #6366f1, #8b5cf6)", border:"none", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", color:"white", fontSize:13, fontWeight:800, boxShadow:"0 2px 6px rgba(99,102,241,0.30)", marginLeft:4, transition:"box-shadow 0.15s" }}>
-            AR
+            {initials}
+          </button>
+
+          <button onClick={() => {
+            authApi.logout();
+            navigate("/login");
+          }} aria-label="Log out"
+            style={{ width:40, height:40, borderRadius:12, border:"none", background:"transparent", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", color:ico, transition:"background 0.15s" }}
+            onMouseEnter={e => e.currentTarget.style.background = hov}
+            onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
+            <LogOut size={18} strokeWidth={1.8}/>
           </button>
         </div>
       </div>

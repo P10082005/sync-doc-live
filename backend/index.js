@@ -10,9 +10,12 @@ async function start() {
 }
 
 async function shutdown() {
-  await new Promise((resolve) => server.close(resolve));
-  await mongoose.connection.close();
-  process.exit(0);
+  try {
+    await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    await mongoose.connection.close();
+  } finally {
+    process.exit(0);
+  }
 }
 
 process.once("SIGINT", shutdown);

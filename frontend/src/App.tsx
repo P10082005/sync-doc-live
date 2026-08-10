@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import type { ReactNode } from "react";
 import DashboardLayout from "./layouts/DashboardLayout";
 
 // Pages
@@ -18,20 +19,30 @@ import SharePage from "./pages/SharePage";
 import VersionHistoryPage from "./pages/VersionHistoryPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const token = localStorage.getItem("syncdoc-token");
+  return token ? <>{children}</> : <Navigate to="/login" replace />;
+}
+
+function PublicRoute({ children }: { children: ReactNode }) {
+  const token = localStorage.getItem("syncdoc-token");
+  return token ? <Navigate to="/dashboard" replace /> : <>{children}</>;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
         {/* Auth */}
         <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
 
         {/* Full-screen pages (no sidebar) */}
         <Route path="/share" element={<SharePage />} />
         <Route path="/404" element={<NotFoundPage />} />
 
         {/* Dashboard layout with sidebar */}
-        <Route element={<DashboardLayout />}>
+        <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/search" element={<SearchPage />} />
