@@ -56,44 +56,6 @@ export type DocumentRecord = {
   updatedAt: string;
 };
 
-const demoDocuments: DocumentRecord[] = [
-  {
-    _id: "demo-1",
-    title: "Q4 Growth Strategy",
-    content: "<h1>Q4 Growth Strategy</h1><p>Focus on enterprise expansion, partner enablement, and tighter customer onboarding.</p>",
-    nodes: [],
-    createdAt: "2026-08-01T10:00:00.000Z",
-    updatedAt: "2026-08-10T09:00:00.000Z",
-  },
-  {
-    _id: "demo-2",
-    title: "Client Onboarding Playbook",
-    content: "<h1>Client Onboarding Playbook</h1><p>Guide the rollout, assign owners, and review launch milestones.</p>",
-    nodes: [],
-    createdAt: "2026-08-03T12:00:00.000Z",
-    updatedAt: "2026-08-09T11:00:00.000Z",
-  },
-  {
-    _id: "demo-3",
-    title: "Brand Assets Review",
-    content: "<h1>Brand Assets Review</h1><p>Approve new visual assets, messaging updates, and launch checklist items.</p>",
-    nodes: [],
-    createdAt: "2026-08-04T08:30:00.000Z",
-    updatedAt: "2026-08-10T07:15:00.000Z",
-  },
-  {
-    _id: "demo-4",
-    title: "Product Launch Checklist",
-    content: "<h1>Product Launch Checklist</h1><p>Track release readiness, stakeholder sign-off, and launch communications.</p>",
-    nodes: [],
-    createdAt: "2026-08-05T15:45:00.000Z",
-    updatedAt: "2026-08-10T10:30:00.000Z",
-  },
-];
-
-function getDemoDocuments(): DocumentRecord[] {
-  return demoDocuments.map((document) => ({ ...document }));
-}
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!API_URL) throw new Error("VITE_API_URL must be configured for this deployment");
@@ -121,6 +83,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
+
+export { request };
 
 export const authApi = {
   login: async (email: string, password: string) => {
@@ -154,24 +118,11 @@ export const authApi = {
 };
 
 export const documentsApi = {
-  list: async () => {
-    try {
-      const docs = await request<DocumentRecord[]>("/api/documents");
-      return docs.length ? docs : getDemoDocuments();
-    } catch {
-      return getDemoDocuments();
-    }
-  },
-  get: async (id: string) => {
-    try {
-      return await request<DocumentRecord>(`/api/documents/${id}`);
-    } catch {
-      return getDemoDocuments().find((document) => document._id === id) || getDemoDocuments()[0];
-    }
-  },
-  create: (payload: Pick<DocumentRecord, "title" | "content" | "nodes">) =>
-    request<DocumentRecord>("/api/documents", { method: "POST", body: JSON.stringify(payload) }),
-  update: (id: string, payload: Pick<DocumentRecord, "title" | "content" | "nodes">) =>
-    request<DocumentRecord>(`/api/documents/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
-  remove: (id: string) => request<void>(`/api/documents/${id}`, { method: "DELETE" }),
+  list: async () => await request<DocumentRecord[]>("/api/documents"),
+  get: async (id: string) => await request<DocumentRecord>(`/api/documents/${id}`),
+  create: async (payload: Pick<DocumentRecord, "title" | "content" | "nodes">) =>
+    await request<DocumentRecord>("/api/documents", { method: 'POST', body: JSON.stringify(payload) }),
+  update: async (id: string, payload: Pick<DocumentRecord, "title" | "content" | "nodes">) =>
+    await request<DocumentRecord>(`/api/documents/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  remove: async (id: string) => await request<void>(`/api/documents/${id}`, { method: 'DELETE' }),
 };

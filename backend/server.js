@@ -4,37 +4,31 @@ const express = require("express");
 const http = require("http");
 const cors = require("cors");
 const morgan = require("morgan");
+const bcrypt = require("bcryptjs");
 const { Server } = require("socket.io");
 const documentsRouter = require("./routes/documents");
+const teamRouter = require("./routes/team");
+const authMiddleware = require("./middleware/auth");
 const apiKeyMiddleware = require("./middleware/apiKey");
 const apiLimiter = require("./middleware/rateLimit");
 const errorHandler = require("./middleware/errorHandler");
 const socketHandler = require("./socket/socket");
 const { sanitizeContent } = require("./services/sanitize");
-
-const demoUsers = [
-  {
-    id: "demo-user-1",
-    name: "Demo Client",
-    email: "demo@syncdoc.com",
-    password: "demo123",
-    role: "client",
-  },
-];
-
-const demoTokens = new Map();
+const User = require("./models/User");
 
 function createToken(user) {
-  const token = Buffer.from(JSON.stringify({ sub: user.id, email: user.email, issuedAt: Date.now() })).toString("base64");
-  demoTokens.set(token, user.id);
-  return token;
+  return Buffer.from(JSON.stringify({ sub: user._id.toString(), email: user.email, issuedAt: Date.now() })).toString("base64");
 }
 
-function getUserFromToken(token) {
+async function getUserFromToken(token) {
   if (!token) return null;
-  const userId = demoTokens.get(token);
-  if (!userId) return null;
-  return demoUsers.find((user) => user.id === userId) || null;
+  try {
+    const decoded = JSON.parse(Buffer.from(token, "base64").toString("utf8"));
+    if (!decoded || !decoded.sub) return null;
+    return User.findById(decoded.sub).lean();
+  } catch {
+    return null;
+  }
 }
 
 const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
@@ -79,11 +73,19 @@ app.get("/health", (req, res) => {
   });
 });
 
-app.post("/api/auth/login", (req, res) => {
+app.post("/api/auth/login", async (req, res) => {
   const { email, password } = req.body || {};
-  const user = demoUsers.find((entry) => entry.email === email && entry.password === password);
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email and password are required" });
+  }
 
-  if (!user) {
+  const user = await User.findOne({ email: email.toLowerCase().trim() });
+  if (!user || user.status !== "active") {
+    return res.status(401).json({ error: "Invalid credentials" });
+  }
+
+  const validPassword = user.password ? await bcrypt.compare(password, user.password) : false;
+  if (!validPassword) {
     return res.status(401).json({ error: "Invalid credentials" });
   }
 
@@ -91,7 +93,7 @@ app.post("/api/auth/login", (req, res) => {
   res.json({
     token,
     user: {
-      id: user.id,
+      id: user._id,
       name: user.name,
       email: user.email,
       role: user.role,
@@ -99,31 +101,33 @@ app.post("/api/auth/login", (req, res) => {
   });
 });
 
-app.post("/api/auth/register", (req, res) => {
+app.post("/api/auth/register", async (req, res) => {
   const { name, email, password } = req.body || {};
   if (!name || !email || !password) {
     return res.status(400).json({ error: "Name, email, and password are required" });
   }
 
-  const existing = demoUsers.find((entry) => entry.email === email);
+  const existing = await User.findOne({ email: email.toLowerCase().trim() });
   if (existing) {
     return res.status(409).json({ error: "User already exists" });
   }
 
-  const user = {
-    id: `demo-user-${Date.now()}`,
-    name,
-    email,
-    password,
-    role: "demo",
-  };
+  const hashedPassword = await bcrypt.hash(password, 10);
+  const user = new User({
+    name: name.trim(),
+    email: email.toLowerCase().trim(),
+    password: hashedPassword,
+    role: "Owner",
+    status: "active",
+    teamId: `team-${Date.now()}`,
+  });
 
-  demoUsers.push(user);
+  await user.save();
   const token = createToken(user);
   res.status(201).json({
     token,
     user: {
-      id: user.id,
+      id: user._id,
       name: user.name,
       email: user.email,
       role: user.role,
@@ -131,38 +135,29 @@ app.post("/api/auth/register", (req, res) => {
   });
 });
 
-app.get("/api/auth/me", (req, res) => {
-  const authHeader = req.header("authorization") || "";
-  const token = authHeader.replace(/^Bearer\s+/i, "");
-  if (!token) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
-  const match = getUserFromToken(token);
-  if (!match) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
+app.get("/api/auth/me", authMiddleware, (req, res) => {
+  const user = req.user;
   res.json({
     user: {
-      id: match.id,
-      name: match.name,
-      email: match.email,
-      role: match.role,
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
     },
   });
 });
 
 // The original database routes remain available at /documents.  /api/documents
 // is the browser-facing namespace used by the integrated React application.
-app.use("/documents", apiKeyMiddleware, documentsRouter);
-app.use("/api/documents", apiKeyMiddleware, documentsRouter);
+app.use("/documents", apiKeyMiddleware, authMiddleware, documentsRouter);
+app.use("/api/documents", apiKeyMiddleware, authMiddleware, documentsRouter);
 
 app.post("/api/export/html", (req, res) => {
   const content = sanitizeContent(req.body.content || "");
   res.type("html").attachment("syncdoc.html").send(content);
 });
 
+app.use("/api/team", authMiddleware, teamRouter);
 app.use(errorHandler);
 
 const server = http.createServer(app);

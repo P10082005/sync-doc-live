@@ -1,15 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { UserPlus, Pencil, Trash2, X, ChevronLeft, ChevronRight, Search, CheckCircle } from "lucide-react";
+import { fetchTeamMembers, inviteTeamMember, updateTeamMemberRole, removeTeamMember, TeamMember } from "../lib/teamApi";
 
-type Member = { id: number; name: string; email: string; role: string; status: string; lastActive: string; initials: string; color: string };
-
-const initial: Member[] = [
-  { id:1, name:"Alex Rivera",  email:"alex.rivera@syncdoc.com", role:"Owner",  status:"Active",  lastActive:"Just now",    initials:"AR", color:"#f59e0b" },
-  { id:2, name:"Jordan Chen",  email:"j.chen@syncdoc.com",      role:"Editor", status:"Active",  lastActive:"2 hours ago", initials:"JC", color:"#6366f1" },
-  { id:3, name:"Sarah Miller", email:"sarah.m@syncdoc.com",     role:"Viewer", status:"Invited", lastActive:"—",           initials:"SM", color:"#94a3b8" },
-  { id:4, name:"David Wilson", email:"d.wilson@syncdoc.com",    role:"Editor", status:"Active",  lastActive:"Yesterday",   initials:"DW", color:"#14b8a6" },
-  { id:5, name:"Maria Santos", email:"m.santos@syncdoc.com",    role:"Viewer", status:"Active",  lastActive:"3 days ago",  initials:"MS", color:"#ec4899" },
-];
+type Member = { id: string; name: string; email: string; role: string; status: string; lastActive: string; initials: string; color: string };
 
 const roleMeta: Record<string, { bg: string; color: string; border: string }> = {
   Owner:  { bg:"#fffbeb", color:"#d97706", border:"#fde68a" },
@@ -19,42 +12,106 @@ const roleMeta: Record<string, { bg: string; color: string; border: string }> = 
 
 const colors = ["#f59e0b","#6366f1","#14b8a6","#ec4899","#22c55e","#3b82f6","#a855f7","#f97316"];
 
+function mapMember(member: TeamMember): Member {
+  const initials = member.name
+    .trim()
+    .split(" ")
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+  const colors = ["#f59e0b", "#6366f1", "#14b8a6", "#ec4899", "#22c55e", "#3b82f6", "#a855f7", "#f97316"];
+  const color = colors[member.name.length % colors.length];
+  const lastActive = member.status === "invited" ? "—" : "Active now";
+
+  return {
+    id: member._id,
+    name: member.name,
+    email: member.email,
+    role: member.role,
+    status: member.status === "active" ? "Active" : "Invited",
+    lastActive,
+    initials,
+    color,
+  };
+}
+
 export default function TeamPage() {
   const [tab, setTab]           = useState("all");
   const [page, setPage]         = useState(1);
-  const [members, setMembers]   = useState<Member[]>(initial);
+  const [members, setMembers]   = useState<Member[]>([]);
   const [showInvite, setShowInvite] = useState(false);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole]   = useState("Editor");
-  const [editId, setEditId]     = useState<number|null>(null);
+  const [editId, setEditId]     = useState<string|null>(null);
   const [editRole, setEditRole] = useState("");
   const [toast, setToast]       = useState("");
   const [search, setSearch]     = useState("");
+  const [loading, setLoading]   = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchTeamMembers()
+      .then((team) => {
+        if (!active) return;
+        setMembers(team.map(mapMember));
+      })
+      .catch(() => {
+        if (!active) return;
+        setToast("Unable to load team members");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(()=>setToast(""), 2500); };
 
-  const handleInvite = () => {
+  const handleInvite = async () => {
     if (!inviteName.trim() || !inviteEmail.trim()) return;
-    const initials = inviteName.trim().split(" ").map(w=>w[0]).join("").toUpperCase().slice(0,2);
-    const color = colors[members.length % colors.length];
-    setMembers(prev => [...prev, { id:Date.now(), name:inviteName, email:inviteEmail, role:inviteRole, status:"Invited", lastActive:"—", initials, color }]);
-    setInviteName(""); setInviteEmail(""); setInviteRole("Editor");
-    setShowInvite(false);
-    showToast(`Invite sent to ${inviteEmail}!`);
+    setLoading(true);
+    try {
+      const invited = await inviteTeamMember({ name: inviteName, email: inviteEmail, role: inviteRole });
+      setMembers((prev) => [...prev, mapMember(invited)]);
+      setInviteName("");
+      setInviteEmail("");
+      setInviteRole("Editor");
+      setShowInvite(false);
+      showToast(`Invite sent to ${inviteEmail}!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Invite failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDelete = (m: Member) => {
-    if (m.role==="Owner") { showToast("Cannot remove the workspace owner."); return; }
+  const handleDelete = async (m: Member) => {
+    if (m.role === "Owner") {
+      showToast("Cannot remove the workspace owner.");
+      return;
+    }
     if (!window.confirm(`Remove ${m.name} from the workspace?`)) return;
-    setMembers(prev => prev.filter(x => x.id !== m.id));
-    showToast(`${m.name} removed successfully.`);
+
+    try {
+      await removeTeamMember(m.id);
+      setMembers((prev) => prev.filter((x) => x.id !== m.id));
+      showToast(`${m.name} removed successfully.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Remove failed");
+    }
   };
 
-  const handleSaveRole = (id: number) => {
-    setMembers(prev => prev.map(m => m.id===id ? {...m, role:editRole} : m));
-    setEditId(null);
-    showToast("Role updated successfully!");
+  const handleSaveRole = async (id: string) => {
+    if (!editRole) return;
+    try {
+      await updateTeamMemberRole(id, editRole);
+      setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, role: editRole } : m)));
+      setEditId(null);
+      showToast("Role updated successfully!");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Update failed");
+    }
   };
 
   const filtered = members.filter(m => {
